@@ -9,7 +9,7 @@ import HomeScreen from '../screens/HomeScreen';
 import LearnScreen from '../screens/LearnScreen';
 import FavoritesScreen from '../screens/FavoritesScreen';
 // Import the new screen
-import PracticeScreen from '../screens/PracticeScreen'; // Assuming path
+import SpellingQuizScreen from '../screens/SpellingQuizScreen'; // Import the newly created screen
 
 import theme from '../theme/theme';
 
@@ -18,7 +18,7 @@ export type RootStackParamList = {
   Home: undefined;
   Learn: undefined;
   Favorites: undefined;
-  // Add the new screen route
+  // Update the 'Practice' screen to point to the new SpellingQuizScreen
   Practice: undefined;
 };
 
@@ -46,8 +46,8 @@ const AppNavigator: React.FC = () => {
               iconName = focused ? 'book' : 'book-outline';
             } else if (route.name === 'Favorites') {
               iconName = focused ? 'heart' : 'heart-outline';
-            } else if (route.name === 'Practice') { // New tab
-              iconName = focused ? 'mic' : 'mic-outline';
+            } else if (route.name === 'Practice') { // This is the tab for Spelling Quiz
+              iconName = focused ? 'pencil-outline' : 'pencil'; // Using pencil icon for spelling practice
             } else {
               iconName = 'help-circle-outline'; // Fallback
             }
@@ -62,12 +62,12 @@ const AppNavigator: React.FC = () => {
             height: 70, // Increased height for larger touch targets
             borderTopWidth: 0, // Clean look
           },
-          tabBarLabelStyle: {
+          tabLabelStyle: {
             fontSize: theme.typography.button.fontSize - 4, // Slightly smaller than button text
             fontWeight: 'bold',
             marginTop: theme.spacing.xs,
           },
-          headerShown: false, // Hide default headers, HomeScreen will manage its own
+          headerShown: false, // Hide default headers, screens will manage their own if needed
         })}
       >
         <Tab.Screen
@@ -85,10 +85,10 @@ const AppNavigator: React.FC = () => {
           component={FavoritesScreen}
           options={{ title: 'Favorites' }}
         />
-        {/* Add the new Practice screen */}
+        {/* Update the 'Practice' tab to use SpellingQuizScreen */}
         <Tab.Screen
           name="Practice"
-          component={PracticeScreen}
+          component={SpellingQuizScreen} // Changed from PracticeScreen to SpellingQuizScreen
           options={{ title: 'Practice' }}
         />
       </Tab.Navigator>
