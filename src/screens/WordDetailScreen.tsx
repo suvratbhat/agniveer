@@ -5,24 +5,24 @@ import * as Font from 'expo-font';
 import { getWordById, Word } from '../db/wordRepository';
 import { getTranslationForWord } from '../db/translationRepository';
 import LanguageTab, { LanguageOption } from '../components/LanguageTab';
+import PronunciationButton from '../components/PronunciationButton'; // Import the new component
 
 // Get screen width for responsive styling
 const { width } = Dimensions.get('window');
 
 // --- Font Loading ---
 // Define font names for Kannada and Hindi Noto Sans variants
-const NotoSansKannada = require('../assets/fonts/NotoSansKannada-Regular.ttf'); // Placeholder path, actual path might differ
-const NotoSansHindi = require('../assets/fonts/NotoSansDevanagari-Regular.ttf'); // Placeholder path for Hindi/Devanagari
+// These paths should point to actual font files in the assets directory.
+const NotoSansKannadaPath = require('../assets/fonts/NotoSansKannada-Regular.ttf');
+const NotoSansHindiPath = require('../assets/fonts/NotoSansDevanagari-Regular.ttf');
 
 const loadFontsAsync = async () => {
     try {
         await Font.loadAsync({
-            'NotoSansKannada-Regular': NotoSansKannada,
-            'NotoSansDevanagari-Regular': NotoSansHindi,
-            // Add other fonts like regular NotoSans for English if needed
-            // 'NotoSans-Regular': require('../assets/fonts/NotoSans-Regular.ttf'),
+            'NotoSansKannada-Regular': NotoSansKannadaPath,
+            'NotoSansDevanagari-Regular': NotoSansHindiPath,
         });
-        // console.log('Fonts loaded successfully!');
+        console.log('Fonts loaded successfully!');
         return true;
     } catch (e) {
         console.error('Error loading fonts:', e);
@@ -148,6 +148,12 @@ const WordDetailScreen: React.FC<WordDetailScreenProps> = ({ wordId }) => {
         <ScrollView style={styles.container}>
             <View style={styles.header}>
                 <Text style={styles.englishWord}>{word.english_word}</Text>
+                {/* Place PronunciationButton here, aligned to the right */}
+                {word.audio_path && (
+                    <View style={styles.pronunciationButtonContainer}>
+                        <PronunciationButton audioPath={word.audio_path} size={45} />
+                    </View>
+                )}
             </View>
 
             <LanguageTab
@@ -186,12 +192,19 @@ const styles = StyleSheet.create({
         paddingBottom: 15,
         marginBottom: 20,
         alignItems: 'center', // Center the word itself
+        flexDirection: 'row', // Use flex row for alignment
+        justifyContent: 'space-between', // Space out word and button
+        width: '100%',
     },
     englishWord: {
         fontSize: width < 380 ? 28 : 32, // Responsive font size
         fontWeight: 'bold',
-        textAlign: 'center',
+        textAlign: 'left', // Align word to the left
         color: '#333',
+        flex: 1, // Allow word to take available space
+    },
+    pronunciationButtonContainer: {
+        marginLeft: 10, // Add some space between the word and the button
     },
     content: {
         marginTop: 10,
