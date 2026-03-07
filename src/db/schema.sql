@@ -36,3 +36,12 @@ END;
 CREATE TRIGGER IF NOT EXISTS words_ad AFTER DELETE ON words BEGIN
     DELETE FROM words_fts WHERE rowid = old.id;
 END;
+
+-- Table for example sentences associated with words
+CREATE TABLE IF NOT EXISTS examples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word_id INTEGER NOT NULL,
+    sentence TEXT NOT NULL,
+    highlight_word TEXT, -- The specific word in the sentence to highlight
+    FOREIGN KEY (word_id) REFERENCES words (id) ON DELETE CASCADE
+);

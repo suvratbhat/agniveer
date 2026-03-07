@@ -13,6 +13,14 @@ export interface Word {
   meaning: string;
 }
 
+// Define the structure of an example sentence object
+export interface Example {
+  id: number;
+  word_id: number;
+  sentence: string;
+  highlight_word?: string; // The specific word in the sentence to highlight, optional
+}
+
 // Determine if FTS5 is supported. Most modern SQLite versions on mobile support it.
 // For web, it's not directly supported in this way.
 const HAS_FTS5 = Platform.OS !== 'web';
@@ -139,6 +147,59 @@ export class WordRepository {
     } catch (error) {
       console.error(`Error getting word by ID ${id}:`, error);
       return null; // Return null on error
+    }
+  }
+
+  /**
+   * Retrieves a specific word by its unique ID, along with its associated example sentences.
+   * @param wordId The ID of the word to retrieve.
+   * @returns A promise that resolves with an object containing the word and its examples,
+   *          or null if the word is not found or an error occurs.
+   */
+  async getWordWithExamples(wordId: number): Promise<{ word: Word; examples: Example[] } | null> {
+    const currentDb = await this.init();
+
+    // First, get the word details
+    const word = await this.getById(wordId);
+
+    if (!word) {
+      return null; // Word not found
+    }
+
+    // Then, get the examples for this word
+    const examplesSql = `
+      SELECT id, word_id, sentence, highlight_word
+      FROM examples
+      WHERE word_id = ?;
+    `;
+
+    try {
+      const result = await currentDb.executeSqlAsync(examplesSql, [wordId]);
+
+      const examples: Example[] = [];
+      if (result.length > 0 && result[0].rows.length > 0) {
+        const rows = result[0].rows;
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows.item(i);
+          examples.push({
+            id: row.id,
+            word_id: row.word_id,
+            sentence: row.sentence,
+            highlight_word: row.highlight_word || undefined, // Ensure undefined if null/empty
+          });
+        }
+      }
+
+      return {
+        word,
+        examples,
+      };
+
+    } catch (error) {
+      console.error(`Error getting examples for word ID ${wordId}:`, error);
+      // Even if examples fail, we might still want to return the word if it exists.
+      // However, for this feature, examples are crucial. So, return null on error.
+      return null;
     }
   }
 
