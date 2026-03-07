@@ -1,418 +1,178 @@
 // __tests__/wordRepository.test.ts
+import { Word, getTotalWords, getWordByIndex, getWordById, getWordsByDifficulty } from '../src/db/wordRepository';
+// Mocking expo-sqlite and its database methods
+jest.mock('expo-sqlite', () => ({
+    openDatabaseAsync: jest.fn().mockResolvedValue({
+        getFirstAsync: jest.fn(),
+        getAllAsync: jest.fn(),
+        runAsync: jest.fn(),
+    }),
+}));
 
-import { WordRepository, Word, Example } from '../src/db/wordRepository';
-import * as SQLite from 'expo-sqlite';
-import { getDatabase, closeDatabase } from '../src/db/database'; // Need to mock these
-
-// Mocking the core dependencies
+// Mocking the database module that exports getDatabase
 jest.mock('../src/db/database', () => ({
-  getDatabase: jest.fn(),
-  closeDatabase: jest.fn(),
+    getDatabase: jest.fn().mockResolvedValue({
+        getFirstAsync: jest.fn(),
+        getAllAsync: jest.fn(),
+        runAsync: jest.fn(),
+    }),
+    runSql: jest.fn(), // Mocking runSql as well if it's used elsewhere
 }));
 
-// Mock Platform to ensure FTS is enabled for tests, as it's crucial for search functionality.
-jest.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-}));
+// Mock data for words with difficulty levels
+const mockWords: Word[] = [
+    { id: 1, english_word: 'Apple', english_meaning: 'A fruit', audio_path: 'apple.mp3', difficulty_level: 1 },
+    { id: 2, english_word: 'Ball', english_meaning: 'A round object', audio_path: 'ball.mp3', difficulty_level: 1 },
+    { id: 3, english_word: 'Cat', english_meaning: 'A small animal', audio_path: 'cat.mp3', difficulty_level: 1 },
+    { id: 4, english_word: 'Dog', english_meaning: 'A domestic animal', audio_path: 'dog.mp3', difficulty_level: 2 },
+    { id: 5, english_word: 'Elephant', english_meaning: 'A large mammal', audio_path: 'elephant.mp3', difficulty_level: 2 },
+    { id: 6, english_word: 'Fish', english_meaning: 'An aquatic animal', audio_path: 'fish.mp3', difficulty_level: 3 },
+];
 
-describe('WordRepository', () => {
-  let mockDb: SQLite.WebSQLDatabase;
-  let mockGetDatabase: jest.Mock;
-  let mockCloseDatabase: jest.Mock;
-  let repository: WordRepository;
+describe('wordRepository', () => {
+    let mockGetDatabase: jest.Mock;
+    let mockGetFirstAsync: jest.Mock;
+    let mockGetAllAsync: jest.Mock;
 
-  // Sample data for testing different scenarios
-  const mockWords: Word[] = [
-    { id: 1, word: 'apple', meaning: 'A common fruit, often red or green.' },
-    { id: 2, word: 'banana', meaning: 'A long, curved fruit, yellow when ripe.' },
-    { id: 3, word: 'apricot', meaning: 'A small, orange-colored stone fruit.' },
-    { id: 4, word: 'application', meaning: 'A software program designed to perform a specific function.' },
-    { id: 5, word: 'apply', meaning: 'To make a formal request.' },
-  ];
+    beforeEach(() => {
+        // Reset mocks before each test
+        jest.clearAllMocks();
 
-  // Sample examples data
-  const mockExamples: Example[] = [
-    { id: 101, word_id: 1, sentence: 'An apple a day keeps the doctor away.', highlight_word: 'apple' },
-    { id: 102, word_id: 1, sentence: 'She ate a crunchy red apple.', highlight_word: 'apple' },
-    { id: 103, word_id: 2, sentence: 'Bananas are a good source of potassium.', highlight_word: 'Bananas' },
-  ];
-
-  beforeEach(async () => {
-    // Reset mocks and clear history before each test
-    jest.clearAllMocks();
-
-    // Create a mock SQLite database object
-    mockDb = {
-      executeSqlAsync: jest.fn(),
-      transactionAsync: jest.fn(), // Not directly used by WordRepository methods here, but good to have
-      close: jest.fn(), // Mock close method
-    } as any; // Use 'any' for mock flexibility
-
-    // Get mock functions for getDatabase and closeDatabase from the mocked module
-    mockGetDatabase = require('../src/db/database').getDatabase as jest.Mock;
-    mockCloseDatabase = require('../src/db/database').closeDatabase as jest.Mock;
-
-    // Configure mockGetDatabase to return our mockDb instance
-    mockGetDatabase.mockResolvedValue(mockDb);
-
-    // Instantiate the repository
-    repository = new WordRepository();
-  });
-
-  afterEach(() => {
-    // Restore original implementations after each test
-    jest.restoreAllMocks();
-  });
-
-  describe('Initialization', () => {
-    it('should initialize the database connection upon first method call', async () => {
-      // Act: Call a repository method that requires DB initialization
-      await repository.search('test');
-
-      // Assert: getDatabase should have been called
-      expect(mockGetDatabase).toHaveBeenCalledTimes(1);
+        // Set up default mock implementations for database functions
+        mockGetDatabase = require('../src/db/database').getDatabase as jest.Mock;
+        const mockDb = {
+            getFirstAsync: jest.fn(),
+            getAllAsync: jest.fn(),
+            runAsync: jest.fn(),
+        };
+        mockGetDatabase.mockResolvedValue(mockDb);
+        mockGetFirstAsync = mockDb.getFirstAsync;
+        mockGetAllAsync = mockDb.getAllAsync;
     });
 
-    it('should use the same database instance for subsequent calls', async () => {
-      // Act: Call repository methods multiple times
-      await repository.search('test1');
-      await repository.getById(1);
-      await repository.search('test2');
+    describe('getTotalWords', () => {
+        it('should return the total count of all words when no difficulty is specified', async () => {
+            mockGetFirstAsync.mockResolvedValue({ count: mockWords.length });
+            const total = await getTotalWords();
+            expect(total).toBe(mockWords.length);
+            expect(mockGetFirstAsync).toHaveBeenCalledWith('SELECT COUNT(id) as count FROM words', []);
+        });
 
-      // Assert: getDatabase should only be called once
-      expect(mockGetDatabase).toHaveBeenCalledTimes(1);
+        it('should return the count of words for a specific difficulty level', async () => {
+            const difficulty1Count = mockWords.filter(w => w.difficulty_level === 1).length;
+            mockGetFirstAsync.mockResolvedValue({ count: difficulty1Count });
+            const total = await getTotalWords(1);
+            expect(total).toBe(difficulty1Count);
+            expect(mockGetFirstAsync).toHaveBeenCalledWith('SELECT COUNT(id) as count FROM words WHERE difficulty_level = ?', [1]);
+        });
+
+        it('should return 0 if the database is not available', async () => {
+            mockGetDatabase.mockResolvedValue(null);
+            const total = await getTotalWords();
+            expect(total).toBe(0);
+        });
+
+        it('should return 0 if an error occurs during query', async () => {
+            mockGetFirstAsync.mockRejectedValue(new Error('DB Error'));
+            const total = await getTotalWords();
+            expect(total).toBe(0);
+        });
     });
 
-    it('should throw an error if database initialization fails', async () => {
-      // Arrange: Mock getDatabase to reject
-      const dbError = new Error('Database initialization failed');
-      mockGetDatabase.mockRejectedValue(dbError);
+    describe('getWordByIndex', () => {
+        it('should return the word at a specific index when no difficulty is specified', async () => {
+            const index = 2; // This should be 'Cat'
+            mockGetFirstAsync.mockResolvedValue(mockWords[index]);
+            const word = await getWordByIndex(index);
+            expect(word).toEqual(mockWords[index]);
+            expect(mockGetFirstAsync).toHaveBeenCalledWith('SELECT id, english_word, english_meaning, audio_path, difficulty_level FROM words ORDER BY id LIMIT 1 OFFSET ?', [index]);
+        });
 
-      // Act & Assert: Expect search to throw an error
-      await expect(repository.search('test')).rejects.toThrow('Database initialization failed');
-    });
-  });
+        it('should return the word at a specific index for a given difficulty level', async () => {
+            const index = 1; // This should be 'Ball' in difficulty 1
+            const difficultyLevel = 1;
+            const filteredWords = mockWords.filter(w => w.difficulty_level === difficultyLevel);
+            mockGetFirstAsync.mockResolvedValue(filteredWords[index]);
+            const word = await getWordByIndex(index, difficultyLevel);
+            expect(word).toEqual(filteredWords[index]);
+            expect(mockGetFirstAsync).toHaveBeenCalledWith('SELECT id, english_word, english_meaning, audio_path, difficulty_level FROM words WHERE difficulty_level = ? ORDER BY id LIMIT 1 OFFSET ?', [difficultyLevel, index]);
+        });
 
-  describe('search', () => {
-    it('should return an empty array if the query is empty or invalid', async () => {
-      // Act
-      const resultsEmpty = await repository.search('');
-      const resultsWhitespace = await repository.search('   ');
-      const resultsPunctuation = await repository.search('!@#');
+        it('should return null if the index is out of bounds', async () => {
+            mockGetFirstAsync.mockResolvedValue(undefined);
+            const word = await getWordByIndex(100);
+            expect(word).toBeNull();
+            expect(mockGetFirstAsync).toHaveBeenCalledWith('SELECT id, english_word, english_meaning, audio_path, difficulty_level FROM words ORDER BY id LIMIT 1 OFFSET ?', [100]);
+        });
 
-      // Assert
-      expect(resultsEmpty).toEqual([]);
-      expect(resultsWhitespace).toEqual([]);
-      expect(resultsPunctuation).toEqual([]);
-      expect(mockDb.executeSqlAsync).not.toHaveBeenCalled(); // No SQL should be executed
-    });
-
-    it('should return an empty array if no words match the search query', async () => {
-      // Arrange: Mock executeSqlAsync to return no rows
-      // Mocking the structure returned by expo-sqlite's executeSqlAsync
-      mockDb.executeSqlAsync.mockResolvedValue([{ rows: { item: () => null, length: 0 } }]);
-
-      // Act
-      const results = await repository.search('nonexistentword');
-
-      // Assert
-      expect(results).toEqual([]);
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(1);
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledWith(
-        expect.stringContaining('FROM words_fts WHERE words_fts MATCH ?'),
-        ['nonexistentword'] // Expect sanitized query
-      );
+        it('should return null if the database is not available', async () => {
+            mockGetDatabase.mockResolvedValue(null);
+            const word = await getWordByIndex(0);
+            expect(word).toBeNull();
+        });
     });
 
-    it('should return matching words for a valid search query', async () => {
-      // Arrange: Mock executeSqlAsync to return some matching words
-      const mockSearchResults: Partial<Word>[] = [
-        { id: 1, word: 'apple', meaning: 'A common fruit, often red or green.' },
-        { id: 3, word: 'apricot', meaning: 'A small, orange-colored stone fruit.' },
-      ];
-      // Simulating the structure returned by expo-sqlite's executeSqlAsync
-      mockDb.executeSqlAsync.mockResolvedValue([{ rows: { item: (i: number) => mockSearchResults[i] as any, length: mockSearchResults.length } }]);
+    describe('getWordById', () => {
+        it('should return the word with the specified ID', async () => {
+            const id = 4; // 'Dog'
+            mockGetFirstAsync.mockResolvedValue(mockWords.find(w => w.id === id));
+            const word = await getWordById(id);
+            expect(word).toEqual(mockWords.find(w => w.id === id));
+            expect(mockGetFirstAsync).toHaveBeenCalledWith('SELECT id, english_word, english_meaning, audio_path, difficulty_level FROM words WHERE id = ?', [id]);
+        });
 
-      // Act
-      const results = await repository.search('app');
+        it('should return null if a word with the specified ID is not found', async () => {
+            mockGetFirstAsync.mockResolvedValue(undefined);
+            const word = await getWordById(999);
+            expect(word).toBeNull();
+            expect(mockGetFirstAsync).toHaveBeenCalledWith('SELECT id, english_word, english_meaning, audio_path, difficulty_level FROM words WHERE id = ?', [999]);
+        });
 
-      // Assert
-      expect(results).toEqual([
-        { id: 1, word: 'apple', meaning: 'A common fruit, often red or green.' },
-        { id: 3, word: 'apricot', meaning: 'A small, orange-colored stone fruit.' },
-      ]);
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(1);
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledWith(
-        expect.stringContaining('FROM words_fts WHERE words_fts MATCH ?'),
-        ['app'] // Expect sanitized query
-      );
+        it('should accept difficultyLevel parameter but not use it for filtering', async () => {
+            const id = 5; // 'Elephant'
+            const difficultyLevel = 1; // Attempt to filter by difficulty 1, but ID lookup should ignore this
+            mockGetFirstAsync.mockResolvedValue(mockWords.find(w => w.id === id));
+            const word = await getWordById(id, difficultyLevel);
+            expect(word).toEqual(mockWords.find(w => w.id === id));
+            // Ensure the query does NOT include difficulty_level in WHERE clause
+            expect(mockGetFirstAsync).toHaveBeenCalledWith('SELECT id, english_word, english_meaning, audio_path, difficulty_level FROM words WHERE id = ?', [id]);
+        });
+
+        it('should return null if the database is not available', async () => {
+            mockGetDatabase.mockResolvedValue(null);
+            const word = await getWordById(1);
+            expect(word).toBeNull();
+        });
     });
 
-    it('should sanitize the search query before executing SQL', async () => {
-      // Arrange: Mock executeSqlAsync
-      mockDb.executeSqlAsync.mockResolvedValue([{ rows: { item: () => null, length: 0 } }]);
+    describe('getWordsByDifficulty', () => {
+        it('should return all words for a specific difficulty level', async () => {
+            const difficultyLevel = 1;
+            const wordsOfDifficulty1 = mockWords.filter(w => w.difficulty_level === difficultyLevel);
+            mockGetAllAsync.mockResolvedValue(wordsOfDifficulty1);
+            const words = await getWordsByDifficulty(difficultyLevel);
+            expect(words).toEqual(wordsOfDifficulty1);
+            expect(mockGetAllAsync).toHaveBeenCalledWith('SELECT id, english_word, english_meaning, audio_path, difficulty_level FROM words WHERE difficulty_level = ? ORDER BY id', [difficultyLevel]);
+        });
 
-      // Act: Search with mixed case and punctuation
-      await repository.search('  ApPlE! ');
+        it('should return an empty array if no words are found for a difficulty level', async () => {
+            const difficultyLevel = 99; // Non-existent level
+            mockGetAllAsync.mockResolvedValue([]);
+            const words = await getWordsByDifficulty(difficultyLevel);
+            expect(words).toEqual([]);
+            expect(mockGetAllAsync).toHaveBeenCalledWith('SELECT id, english_word, english_meaning, audio_path, difficulty_level FROM words WHERE difficulty_level = ? ORDER BY id', [difficultyLevel]);
+        });
 
-      // Assert: The query passed to executeSqlAsync should be sanitized
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledWith(
-        expect.any(String),
-        ['apple'] // Expect lowercase, trimmed, and punctuation removed
-      );
+        it('should return an empty array if the database is not available', async () => {
+            mockGetDatabase.mockResolvedValue(null);
+            const words = await getWordsByDifficulty(1);
+            expect(words).toEqual([]);
+        });
+
+        it('should return an empty array if an error occurs during query', async () => {
+            mockGetAllAsync.mockRejectedValue(new Error('DB Error'));
+            const words = await getWordsByDifficulty(1);
+            expect(words).toEqual([]);
+        });
     });
-
-    it('should limit results to 20', async () => {
-      // Arrange: Mock executeSqlAsync with more than 20 results
-      const mockResults = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, word: `word${i + 1}`, meaning: 'meaning' }));
-      mockDb.executeSqlAsync.mockResolvedValue([{ rows: { item: (i: number) => mockResults[i] as any, length: mockResults.length } }]);
-
-      // Act
-      const results = await repository.search('any');
-
-      // Assert
-      expect(results.length).toBe(20);
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledWith(
-        expect.stringContaining('LIMIT 20'), // Verify LIMIT clause
-        expect.anything()
-      );
-    });
-
-    it('should disable search if FTS5 is not available', async () => {
-      // Arrange: Mock Platform.OS to 'web' to disable FTS5
-      jest.spyOn(require('react-native'), 'Platform', 'get').mockReturnValue({ OS: 'web' });
-
-      // Act
-      const results = await repository.search('apple');
-
-      // Assert
-      expect(results).toEqual([]);
-      expect(mockDb.executeSqlAsync).not.toHaveBeenCalled(); // No SQL should be executed
-    });
-
-    it('should handle errors during search execution gracefully', async () => {
-      // Arrange: Mock executeSqlAsync to throw an error
-      const sqlError = new Error('SQL execution failed');
-      mockDb.executeSqlAsync.mockRejectedValue(sqlError);
-
-      // Act
-      const results = await repository.search('apple');
-
-      // Assert
-      expect(results).toEqual([]); // Should return empty array on error
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('getById', () => {
-    it('should return null if the word ID is not found', async () => {
-      // Arrange: Mock executeSqlAsync to return no rows for the given ID
-      mockDb.executeSqlAsync.mockResolvedValue([{ rows: { item: () => null, length: 0 } }]);
-
-      // Act
-      const word = await repository.getById(999);
-
-      // Assert
-      expect(word).toBeNull();
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(1);
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledWith(
-        expect.stringContaining('FROM words WHERE id = ?'),
-        [999]
-      );
-    });
-
-    it('should return the correct word object if the ID is found', async () => {
-      // Arrange: Mock executeSqlAsync to return a specific word
-      const mockFoundWord: Partial<Word> = { id: 1, word: 'apple', meaning: 'A common fruit, often red or green.' };
-      mockDb.executeSqlAsync.mockResolvedValue([{ rows: { item: () => mockFoundWord, length: 1 } }]);
-
-      // Act
-      const word = await repository.getById(1);
-
-      // Assert
-      expect(word).toEqual(mockFoundWord);
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(1);
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledWith(
-        expect.stringContaining('FROM words WHERE id = ?'),
-        [1]
-      );
-    });
-
-    it('should handle errors during getById execution gracefully', async () => {
-      // Arrange: Mock executeSqlAsync to throw an error
-      const sqlError = new Error('Error fetching word by ID');
-      mockDb.executeSqlAsync.mockRejectedValue(sqlError);
-
-      // Act
-      const word = await repository.getById(5);
-
-      // Assert
-      expect(word).toBeNull(); // Should return null on error
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('getWordWithExamples', () => {
-    const wordId = 1;
-    const word = mockWords.find(w => w.id === wordId)!; // Ensure word exists for mock
-
-    it('should return the word and its examples for a valid word ID', async () => {
-      // Arrange: Mock executeSqlAsync for both word and example fetches
-      mockDb.executeSqlAsync.mockImplementation(async (sql, params) => {
-        if (sql.includes('FROM words WHERE id = ?')) {
-          return [{ rows: { item: () => word, length: 1 } }];
-        }
-        if (sql.includes('FROM examples WHERE word_id = ?')) {
-          const foundExamples = mockExamples.filter(ex => ex.word_id === params[0]);
-          return [{ rows: { item: (i: number) => foundExamples[i] as any, length: foundExamples.length } }];
-        }
-        return [{ rows: { item: () => null, length: 0 } }]; // Default fallback
-      });
-
-      // Act
-      const result = await repository.getWordWithExamples(wordId);
-
-      // Assert
-      expect(result).not.toBeNull();
-      expect(result!.word).toEqual(word);
-      expect(result!.examples).toHaveLength(2);
-      expect(result!.examples[0]).toEqual(mockExamples[0]);
-      expect(result!.examples[1]).toEqual(mockExamples[1]);
-
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(2);
-    });
-
-    it('should return null if the word ID is not found', async () => {
-      // Arrange: Mock executeSqlAsync for word fetch to return no rows
-      mockDb.executeSqlAsync.mockImplementation(async (sql, params) => {
-        if (sql.includes('FROM words WHERE id = ?')) {
-          return [{ rows: { item: () => null, length: 0 } }];
-        }
-        return [{ rows: { item: () => null, length: 0 } }]; // Fallback
-      });
-
-      // Act
-      const result = await repository.getWordWithExamples(999); // Non-existent ID
-
-      // Assert
-      expect(result).toBeNull();
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(1); // Only the 'words' query should run
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledWith(
-        expect.stringContaining('FROM words WHERE id = ?'),
-        [999]
-      );
-    });
-
-    it('should return the word with an empty examples array if no examples are found for the word', async () => {
-      // Arrange: Mock word fetch and empty examples fetch
-      const wordWithoutExamples = mockWords.find(w => w.id === 2)!; // Banana has no examples in mockExamples
-      mockDb.executeSqlAsync.mockImplementation(async (sql, params) => {
-        if (sql.includes('FROM words WHERE id = ?')) {
-          return [{ rows: { item: () => wordWithoutExamples, length: 1 } }];
-        }
-        if (sql.includes('FROM examples WHERE word_id = ?') && params[0] === wordWithoutExamples.id) {
-          return [{ rows: { item: () => null, length: 0 } }]; // No examples
-        }
-        return [{ rows: { item: () => null, length: 0 } }]; // Fallback
-      });
-
-      // Act
-      const result = await repository.getWordWithExamples(wordWithoutExamples.id);
-
-      // Assert
-      expect(result).not.toBeNull();
-      expect(result!.word).toEqual(wordWithoutExamples);
-      expect(result!.examples).toEqual([]); // Should be an empty array
-
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(2);
-    });
-
-    it('should handle errors when fetching examples gracefully', async () => {
-      // Arrange: Mock getById to succeed, but examples query to fail
-      const sqlError = new Error('Database error fetching examples');
-      mockDb.executeSqlAsync.mockImplementation(async (sql, params) => {
-        if (sql.includes('FROM words WHERE id = ?')) {
-          return [{ rows: { item: () => word, length: 1 } }];
-        }
-        if (sql.includes('FROM examples WHERE word_id = ?')) {
-          throw sqlError; // Simulate an error during example fetch
-        }
-        return [{ rows: { item: () => null, length: 0 } }]; // Fallback
-      });
-
-      // Mock console.error to check if it's called
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-
-      // Act
-      const result = await repository.getWordWithExamples(wordId);
-
-      // Assert
-      expect(result).toBeNull(); // Should return null on error
-      expect(consoleErrorSpy).toHaveBeenCalledWith(`Error getting examples for word ID ${wordId}:`, sqlError);
-
-      expect(mockDb.executeSqlAsync).toHaveBeenCalledTimes(2); // Both queries are attempted
-
-      // Restore console.error
-      consoleErrorSpy.mockRestore();
-    });
-
-    it('should return the word even if highlight_word is null or undefined', async () => {
-      // Arrange: Add an example with no highlight_word
-      const exampleWithoutHighlight: Example = { id: 104, word_id: 1, sentence: 'This is a test sentence.' };
-      const wordWithMissingHighlight = mockWords.find(w => w.id === 1)!;
-
-      mockDb.executeSqlAsync.mockImplementation(async (sql, params) => {
-        if (sql.includes('FROM words WHERE id = ?')) {
-          return [{ rows: { item: () => wordWithMissingHighlight, length: 1 } }];
-        }
-        if (sql.includes('FROM examples WHERE word_id = ?')) {
-          // Combine existing examples for word 1 with the new one
-          const combinedExamples = [
-            mockExamples.find(ex => ex.id === 101)!,
-            mockExamples.find(ex => ex.id === 102)!,
-            exampleWithoutHighlight,
-          ];
-          const foundExamples = combinedExamples.filter(ex => ex.word_id === params[0]);
-          return [{ rows: { item: (i: number) => foundExamples[i] as any, length: foundExamples.length } }];
-        }
-        return [{ rows: { item: () => null, length: 0 } }];
-      });
-
-      // Act
-      const result = await repository.getWordWithExamples(wordId);
-
-      // Assert
-      expect(result).not.toBeNull();
-      expect(result!.word).toEqual(wordWithMissingHighlight);
-      expect(result!.examples).toHaveLength(3);
-      expect(result!.examples[2].sentence).toBe('This is a test sentence.');
-      expect(result!.examples[2].highlight_word).toBeUndefined(); // Should be undefined
-    });
-  });
-
-  describe('close', () => {
-    it('should call the global closeDatabase function', async () => {
-      // Arrange: Initialize the repository so db is set
-      await repository.search('test'); // This call ensures getDatabase is called and this.db is set
-
-      // Act
-      await repository.close();
-
-      // Assert
-      expect(mockCloseDatabase).toHaveBeenCalledTimes(1);
-    });
-
-    it('should nullify the internal db reference after closing', async () => {
-      // Arrange: Initialize repository and get db
-      await repository.search('test'); // Initializes this.db
-
-      // Act: Close the repository
-      await repository.close();
-
-      // Assert: Call getDatabase again, it should re-initialize because this.db is nullified
-      // Since mockGetDatabase is reset in beforeEach, calling it again will work.
-      await getDatabase(); // This should trigger getDatabase again
-      expect(mockGetDatabase).toHaveBeenCalledTimes(2); // Called once for initial 'test' search, then again after close
-    });
-  });
 });

@@ -6,7 +6,8 @@ CREATE TABLE words (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     english_word TEXT NOT NULL UNIQUE,
     english_meaning TEXT NOT NULL,
-    audio_path TEXT -- Added based on database.ts inspection
+    audio_path TEXT, -- Added based on database.ts inspection
+    difficulty_level INTEGER NOT NULL DEFAULT 1 -- New column for difficulty tier
 );
 
 CREATE TABLE translations (

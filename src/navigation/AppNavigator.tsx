@@ -8,8 +8,8 @@ import { Ionicons } from '@expo/vector-icons'; // Assuming usage of expo vector 
 import HomeScreen from '../screens/HomeScreen';
 import LearnScreen from '../screens/LearnScreen';
 import FavoritesScreen from '../screens/FavoritesScreen';
-// Import the new screen
 import SpellingQuizScreen from '../screens/SpellingQuizScreen'; // Import the newly created screen
+import ParentalSettingsScreen from '../screens/ParentalSettingsScreen'; // Import the new Parental Settings screen
 
 import theme from '../theme/theme';
 
@@ -18,8 +18,8 @@ export type RootStackParamList = {
   Home: undefined;
   Learn: undefined;
   Favorites: undefined;
-  // Update the 'Practice' screen to point to the new SpellingQuizScreen
   Practice: undefined;
+  Settings: undefined; // Add Settings to theParamList
 };
 
 const Tab = createBottomTabNavigator<RootStackParamList>();
@@ -46,8 +46,10 @@ const AppNavigator: React.FC = () => {
               iconName = focused ? 'book' : 'book-outline';
             } else if (route.name === 'Favorites') {
               iconName = focused ? 'heart' : 'heart-outline';
-            } else if (route.name === 'Practice') { // This is the tab for Spelling Quiz
+            } else if (route.name === 'Practice') {
               iconName = focused ? 'pencil-outline' : 'pencil'; // Using pencil icon for spelling practice
+            } else if (route.name === 'Settings') { // Icon for the new Settings tab
+              iconName = focused ? 'cog' : 'cog-outline'; // Gear icon for settings
             } else {
               iconName = 'help-circle-outline'; // Fallback
             }
@@ -85,11 +87,16 @@ const AppNavigator: React.FC = () => {
           component={FavoritesScreen}
           options={{ title: 'Favorites' }}
         />
-        {/* Update the 'Practice' tab to use SpellingQuizScreen */}
         <Tab.Screen
           name="Practice"
-          component={SpellingQuizScreen} // Changed from PracticeScreen to SpellingQuizScreen
+          component={SpellingQuizScreen}
           options={{ title: 'Practice' }}
+        />
+        {/* Add the new Settings tab */}
+        <Tab.Screen
+          name="Settings"
+          component={ParentalSettingsScreen}
+          options={{ title: 'Settings' }}
         />
       </Tab.Navigator>
     </NavigationContainer>
@@ -97,4 +104,3 @@ const AppNavigator: React.FC = () => {
 };
 
 export default AppNavigator;
-
