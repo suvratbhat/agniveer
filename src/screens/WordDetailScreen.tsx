@@ -1,207 +1,229 @@
 // src/screens/WordDetailScreen.tsx
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Dimensions } from 'react-native';
+import * as Font from 'expo-font';
+import { getWordById, Word } from '../db/wordRepository';
+import { getTranslationForWord } from '../db/translationRepository';
+import LanguageTab, { LanguageOption } from '../components/LanguageTab';
 
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  PixelRatio,
-  ScrollView,
-  ActivityIndicator,
-  Dimensions,
-} from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router'; // Assuming Stack navigator for transitions
-import { wordRepository, Word, Example } from '../db/wordRepository'; // Import repository and interfaces
-import WordHeader from '../components/WordHeader'; // Import custom header component
-import ExampleCard from '../components/ExampleCard'; // Import custom example card component
+// Get screen width for responsive styling
+const { width } = Dimensions.get('window');
 
-// Get screen dimensions for responsive scaling
-const { width: screenWidth } = Dimensions.get('window');
+// --- Font Loading ---
+// Define font names for Kannada and Hindi Noto Sans variants
+const NotoSansKannada = require('../assets/fonts/NotoSansKannada-Regular.ttf'); // Placeholder path, actual path might differ
+const NotoSansHindi = require('../assets/fonts/NotoSansDevanagari-Regular.ttf'); // Placeholder path for Hindi/Devanagari
 
-const WordDetailScreen: React.FC = () => {
-  // Get wordId from route parameters
-  const { wordId } = useLocalSearchParams<{ wordId: string }>();
-  const [wordData, setWordData] = useState<{ word: Word; examples: Example[] } | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const loadFontsAsync = async () => {
+    try {
+        await Font.loadAsync({
+            'NotoSansKannada-Regular': NotoSansKannada,
+            'NotoSansDevanagari-Regular': NotoSansHindi,
+            // Add other fonts like regular NotoSans for English if needed
+            // 'NotoSans-Regular': require('../assets/fonts/NotoSans-Regular.ttf'),
+        });
+        // console.log('Fonts loaded successfully!');
+        return true;
+    } catch (e) {
+        console.error('Error loading fonts:', e);
+        return false;
+    }
+};
 
-  const fontScale = PixelRatio.getFontScale();
-  const baseFontSize = 16; // Base font size for general text on the screen
-  const scaledFontSize = baseFontSize / fontScale;
+interface TranslationDisplayProps {
+    languageCode: string;
+    translationText: string | null | undefined;
+    englishMeaning: string | null | undefined;
+}
 
-  useEffect(() => {
-    const fetchWordDetails = async () => {
-      if (!wordId) {
-        setError('No word ID provided.');
-        setIsLoading(false);
-        return;
-      }
+const TranslationDisplay: React.FC<TranslationDisplayProps> = ({ languageCode, translationText, englishMeaning }) => {
+    let displayStyle: any = styles.englishMeaning;
+    let textToShow: string = englishMeaning || 'No translation available';
 
-      try {
-        const id = parseInt(wordId, 10);
-        if (isNaN(id)) {
-          setError('Invalid word ID format.');
-          setIsLoading(false);
-          return;
-        }
+    if (languageCode === 'kn') {
+        displayStyle = styles.kannadaMeaning;
+        textToShow = translationText || englishMeaning || 'No translation available';
+    } else if (languageCode === 'hi') {
+        displayStyle = styles.hindiMeaning;
+        textToShow = translationText || englishMeaning || 'No translation available';
+    }
 
-        const data = await wordRepository.getWordWithExamples(id);
-        if (data) {
-          setWordData(data);
-        } else {
-          setError('Word not found.');
-        }
-      } catch (err) {
-        console.error('Error fetching word details:', err);
-        setError('Failed to load word details.');
-      } finally {
-        setIsLoading(false);
-      }
+    return (
+        <Text style={displayStyle}>
+            {textToShow}
+        </Text>
+    );
+};
+
+
+interface WordDetailScreenProps {
+    wordId: number;
+}
+
+const WordDetailScreen: React.FC<WordDetailScreenProps> = ({ wordId }) => {
+    const [word, setWord] = useState<Word | null>(null);
+    const [kannadaTranslation, setKannadaTranslation] = useState<string | null>(null);
+    const [hindiTranslation, setHindiTranslation] = useState<string | null>(null);
+    const [currentLanguage, setCurrentLanguage] = useState<string>('en'); // 'en', 'kn', 'hi'
+    const [loading, setLoading] = useState<boolean>(true);
+    const [fontsLoaded, setFontsLoaded] = useState<boolean>(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const languageOptions: LanguageOption[] = [
+        { code: 'en', label: 'EN' },
+        { code: 'kn', label: 'ಕನ್ನಡ' },
+        { code: 'hi', label: 'हिन्दी' },
+    ];
+
+    useEffect(() => {
+        const initialize = async () => {
+            setLoading(true);
+            setError(null);
+
+            // Load fonts
+            const fontsAreLoaded = await loadFontsAsync();
+            setFontsLoaded(fontsAreLoaded);
+
+            try {
+                // Fetch word details
+                const wordData = await getWordById(wordId);
+                if (wordData) {
+                    setWord(wordData);
+
+                    // Fetch translations in parallel
+                    const [knTrans, hiTrans] = await Promise.all([
+                        getTranslationForWord(wordId, 'kn'),
+                        getTranslationForWord(wordId, 'hi'),
+                    ]);
+
+                    if (knTrans) setKannadaTranslation(knTrans.translation_text);
+                    if (hiTrans) setHindiTranslation(hiTrans.translation_text);
+
+                } else {
+                    setError('Word not found.');
+                }
+            } catch (err) {
+                console.error('Error fetching data:', err);
+                setError('Failed to load word details and translations.');
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        initialize();
+    }, [wordId]);
+
+    const handleLanguageSelect = (langCode: string) => {
+        setCurrentLanguage(langCode);
     };
 
-    fetchWordDetails();
+    if (loading || !fontsLoaded) {
+        return (
+            <View style={styles.centered}>
+                <ActivityIndicator size="large" color="#0000ff" />
+                {!fontsLoaded && <Text>Loading fonts...</Text>}
+            </View>
+        );
+    }
 
-    // Cleanup function to close DB connection when component unmounts
-    return () => {
-      //wordRepository.close(); // Depending on app lifecycle, might not be needed here if managed globally
-    };
-  }, [wordId]);
+    if (error) {
+        return (
+            <View style={styles.centered}>
+                <Text style={styles.errorText}>{error}</Text>
+            </View>
+        );
+    }
 
-  // Font scaling helper
-  const getScaledFontSize = (baseSize: number) => {
-    return baseSize / fontScale;
-  };
+    if (!word) {
+        return (
+            <View style={styles.centered}>
+                <Text>No word data available.</Text>
+            </View>
+        );
+    }
 
-  // Placeholder for animated entry transitions. expo-router Stack navigator typically handles this.
-  // You might configure specific transitions in your App.router.js or _layout.tsx
-  // Example: <Stack.Screen options={{ animation: 'fade' }} />
+    const currentTranslationText = currentLanguage === 'kn' ? kannadaTranslation : (currentLanguage === 'hi' ? hindiTranslation : null);
 
-  if (isLoading) {
     return (
-      <View style={[styles.centered, { backgroundColor: '#f8f8f8' }]}>
-        <ActivityIndicator size="large" color="#007AFF" />
-        <Text style={[styles.loadingText, { fontSize: getScaledFontSize(18) }]}>Loading word...</Text>
-      </View>
+        <ScrollView style={styles.container}>
+            <View style={styles.header}>
+                <Text style={styles.englishWord}>{word.english_word}</Text>
+            </View>
+
+            <LanguageTab
+                options={languageOptions}
+                onSelect={handleLanguageSelect}
+                initialLanguageCode={currentLanguage}
+            />
+
+            <View style={styles.content}>
+                <Text style={styles.meaningLabel}>Meaning:</Text>
+                <TranslationDisplay
+                    languageCode={currentLanguage}
+                    translationText={currentLanguage === 'kn' ? kannadaTranslation : (currentLanguage === 'hi' ? hindiTranslation : undefined)}
+                    englishMeaning={word.english_meaning}
+                />
+            </View>
+        </ScrollView>
     );
-  }
-
-  if (error) {
-    return (
-      <View style={[styles.centered, { backgroundColor: '#f8f8f8' }]}>
-        <Text style={[styles.errorText, { fontSize: getScaledFontSize(18) }]}>Error:</Text>
-        <Text style={[styles.errorText, { fontSize: getScaledFontSize(16) }]}>{error}</Text>
-      </View>
-    );
-  }
-
-  if (!wordData) {
-    // Should ideally not happen if error is set, but as a fallback
-    return (
-      <View style={[styles.centered, { backgroundColor: '#f8f8f8' }]}>
-        <Text style={[styles.errorText, { fontSize: getScaledFontSize(18) }]}>Word not found.</Text>
-      </View>
-    );
-  }
-
-  const { word, examples } = wordData;
-
-  return (
-    <View style={styles.screenContainer}>
-      {/* Stack.Screen options can be used here if not set in _layout.tsx */}
-      <Stack.Screen
-        options={{
-          title: word.word, // Set screen title to the word itself
-          // Add animation options here if needed and not configured globally
-          // animation: 'slide_from_right',
-        }}
-      />
-
-      <ScrollView contentContainerStyle={styles.scrollViewContent}>
-        <WordHeader word={word.word} />
-
-        <View style={styles.meaningContainer}>
-          <Text style={[styles.meaningLabel, { fontSize: getScaledFontSize(20) }]}>Meaning:</Text>
-          <Text style={[styles.meaningText, { fontSize: getScaledFontSize(16) }]}>
-            {word.meaning}
-          </Text>
-        </View>
-
-        {examples && examples.length > 0 ? (
-          <View style={styles.examplesContainer}>
-            <Text style={[styles.examplesLabel, { fontSize: getScaledFontSize(22) }]}>Examples:</Text>
-            {examples.map((example) => (
-              <ExampleCard
-                key={example.id}
-                sentence={example.sentence}
-                highlightWord={example.highlightWord}
-              />
-            ))}
-          </View>
-        ) : (
-          <View style={styles.noExamplesContainer}>
-            <Text style={[styles.noExamplesText, { fontSize: scaledFontSize }]}>No examples available for this word.</Text>
-          </View>
-        )}
-      </ScrollView>
-    </View>
-  );
 };
 
 const styles = StyleSheet.create({
-  screenContainer: {
-    flex: 1,
-    backgroundColor: '#f8f8f8', // Light background for the whole screen
-  },
-  scrollViewContent: {
-    flexGrow: 1,
-    paddingBottom: 20, // Add some padding at the bottom
-  },
-  centered: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  loadingText: {
-    marginTop: 10,
-    color: '#555',
-  },
-  errorText: {
-    color: '#D32F2F', // Red for errors
-    textAlign: 'center',
-    marginBottom: 5,
-  },
-  meaningContainer: {
-    marginVertical: 20,
-    paddingHorizontal: 20,
-  },
-  meaningLabel: {
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 8,
-  },
-  meaningText: {
-    color: '#555',
-    lineHeight: 26, // For better readability of the meaning
-  },
-  examplesContainer: {
-    marginTop: 10,
-    paddingBottom: 20,
-  },
-  examplesLabel: {
-    fontWeight: 'bold',
-    color: '#333',
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  noExamplesContainer: {
-    marginTop: 20,
-    alignItems: 'center',
-  },
-  noExamplesText: {
-    color: '#777',
-    fontStyle: 'italic',
-  },
+    container: {
+        flex: 1,
+        padding: 20,
+        backgroundColor: '#fff',
+    },
+    centered: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
+    },
+    header: {
+        borderBottomWidth: 1,
+        borderBottomColor: '#eee',
+        paddingBottom: 15,
+        marginBottom: 20,
+        alignItems: 'center', // Center the word itself
+    },
+    englishWord: {
+        fontSize: width < 380 ? 28 : 32, // Responsive font size
+        fontWeight: 'bold',
+        textAlign: 'center',
+        color: '#333',
+    },
+    content: {
+        marginTop: 10,
+    },
+    meaningLabel: {
+        fontSize: 18,
+        fontWeight: '600',
+        color: '#555',
+        marginBottom: 8,
+    },
+    englishMeaning: {
+        fontSize: 20,
+        color: '#444',
+        lineHeight: 30,
+    },
+    kannadaMeaning: {
+        fontSize: 22, // Slightly larger for script readability
+        color: '#000', // Black for Kannada text
+        fontFamily: 'NotoSansKannada-Regular', // Apply Kannada font
+        lineHeight: 32, // Adjust line height for script
+    },
+    hindiMeaning: {
+        fontSize: 22, // Slightly larger for script readability
+        color: '#000', // Black for Hindi text
+        fontFamily: 'NotoSansDevanagari-Regular', // Apply Hindi font
+        lineHeight: 32, // Adjust line height for script
+    },
+    errorText: {
+        fontSize: 18,
+        color: 'red',
+        textAlign: 'center',
+    },
 });
 
 export default WordDetailScreen;

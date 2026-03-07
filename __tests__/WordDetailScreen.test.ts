@@ -1,240 +1,210 @@
 // __tests__/WordDetailScreen.test.ts
-
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react-native';
-import {
-  Text,
-  View,
-  StyleSheet,
-  PixelRatio,
-  ScrollView,
-  ActivityIndicator,
-  Dimensions,
-} from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import WordDetailScreen from '../src/screens/WordDetailScreen';
-import { wordRepository, Word, Example } from '../src/db/wordRepository';
+import { getWordById, Word } from '../src/db/wordRepository';
+import { getTranslationForWord } from '../src/db/translationRepository';
+import * as Font from 'expo-font';
+import { Dimensions } from 'react-native';
 
-// Mocking expo-router
-jest.mock('expo-router', () => ({
-  ...jest.requireActual('expo-router'),
-  useLocalSearchParams: jest.fn(),
-  Stack: {
-    Screen: jest.fn(({ options }) => <React.Fragment>{options.title}</React.Fragment>), // Mock Stack.Screen to render title
-  },
+// Mocking dependencies
+jest.mock('../src/db/wordRepository');
+jest.mock('../src/db/translationRepository');
+jest.mock('expo-font', () => ({
+    loadAsync: jest.fn(),
 }));
 
-// Mocking react-native components and utilities
-jest.mock('react-native', () => {
-  const RN = jest.requireActual('react-native');
-  return {
-    ...RN,
-    View: jest.fn(({ children, style }) => <RN.View style={style}>{children}</RN.View>),
-    Text: jest.fn(({ children, style }) => <RN.Text style={style}>{children}</RN.Text>),
-    StyleSheet: {
-      create: jest.fn((styles) => styles),
-    },
-    PixelRatio: {
-      getFontScale: jest.fn(() => 1), // Default font scale to 1
-    },
-    ScrollView: jest.fn(({ children }) => <RN.ScrollView>{children}</RN.ScrollView>),
-    ActivityIndicator: jest.fn(() => <RN.ActivityIndicator testID="activity-indicator" />),
-    Dimensions: {
-      get: jest.fn(() => ({ width: 360, height: 640 })), // Mock screen dimensions
-    },
-  };
-});
+// Mock Dimensions to control screen width for responsive tests
+const mockDim = { width: 400, height: 800, scale: 1, fontScale: 1 };
+Dimensions.get = jest.fn(() => mockDim);
 
-// Mocking the wordRepository
-jest.mock('../src/db/wordRepository', () => ({
-  wordRepository: {
-    getWordWithExamples: jest.fn(),
-    close: jest.fn(),
-  },
-}));
-
-// Mocking custom components
-jest.mock('../src/components/WordHeader', () => ({
-  __esModule: true,
-  default: jest.fn(({ word }) => <Text testID="word-header">{word}</Text>),
-}));
-jest.mock('../src/components/ExampleCard', () => ({
-  __esModule: true,
-  default: jest.fn(({ sentence, highlightWord }) => (
-    <View testID="example-card">
-      <Text>{sentence}</Text>
-      {highlightWord && <Text>{highlightWord}</Text>}
-    </View>
-  )),
-}));
+const mockWordRepository = getWordById as jest.Mock;
+const mockTranslationRepository = getTranslationForWord as jest.Mock;
+const mockFontLoader = Font.loadAsync as jest.Mock;
 
 describe('WordDetailScreen', () => {
-  const mockWordId = '1';
-  const mockWord: Word = { id: 1, word: 'Kite', meaning: 'A toy that flies in the wind.' };
-  const mockExamples: Example[] = [
-    { id: 101, word_id: 1, sentence: 'The kite flew high in the sky.', highlightWord: 'kite' },
-    { id: 102, word_id: 1, sentence: 'She loved to fly her colorful kite.', highlightWord: 'kite' },
-  ];
+    const testWordId = 1;
+    const mockWord: Word = {
+        id: testWordId,
+        english_word: 'Hello',
+        english_meaning: 'A greeting used when meeting someone or when starting a letter or telephone call.',
+    };
 
-  const mockGetWordWithExamples = wordRepository.getWordWithExamples as jest.Mock;
-  const mockClose = wordRepository.close as jest.Mock;
-  const mockUseLocalSearchParams = useLocalSearchParams as jest.Mock;
+    beforeEach(() => {
+        jest.clearAllMocks();
 
-  const baseFontSize = 16; // Base font size used in the screen
+        // Default mock behavior for fonts to be loaded
+        mockFontLoader.mockResolvedValue(true);
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-    (PixelRatio.getFontScale as jest.Mock).mockReturnValue(1); // Reset font scale
-    mockUseLocalSearchParams.mockReturnValue({ wordId: mockWordId }); // Default mock params
-  });
+        // Default mock behavior for word repository
+        mockWordRepository.mockResolvedValue(mockWord);
 
-  it('displays loading indicator while fetching data', () => {
-    mockGetWordWithExamples.mockResolvedValue(new Promise(() => {})); // Never resolve to simulate loading
-
-    render(<WordDetailScreen />);
-
-    expect(screen.getByTestId('activity-indicator')).toBeTruthy();
-    expect(screen.queryByText('Loading word...')).toBeTruthy();
-  });
-
-  it('displays error message if word ID is missing', () => {
-    mockUseLocalSearchParams.mockReturnValue({}); // No wordId provided
-
-    render(<WordDetailScreen />);
-
-    expect(screen.getByText('Error:')).toBeTruthy();
-    expect(screen.getByText('No word ID provided.')).toBeTruthy();
-  });
-
-  it('displays error message if word ID is invalid', () => {
-    mockUseLocalSearchParams.mockReturnValue({ wordId: 'invalid-id' });
-
-    render(<WordDetailScreen />);
-
-    expect(screen.getByText('Error:')).toBeTruthy();
-    expect(screen.getByText('Invalid word ID format.')).toBeTruthy();
-  });
-
-  it('displays error message if fetching data fails', async () => {
-    const fetchError = new Error('Failed to fetch');
-    mockGetWordWithExamples.mockRejectedValue(fetchError);
-
-    render(<WordDetailScreen />);
-
-    // Wait for the async operation to complete and error to be displayed
-    await new Promise(resolve => setTimeout(resolve, 0)); // Allow promises to resolve
-
-    expect(screen.getByText('Error:')).toBeTruthy();
-    expect(screen.getByText('Failed to load word details.')).toBeTruthy();
-  });
-
-  it('displays "Word not found" message if data is null after loading', async () => {
-    mockGetWordWithExamples.mockResolvedValue(null);
-
-    render(<WordDetailScreen />);
-
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(screen.getByText('Word not found.')).toBeTruthy();
-  });
-
-  it('renders the word header, meaning, and examples correctly when data is fetched', async () => {
-    mockGetWordWithExamples.mockResolvedValue({ word: mockWord, examples: mockExamples });
-
-    render(<WordDetailScreen />);
-
-    // Wait for data to be fetched and rendered
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    // Word Header
-    expect(screen.getByTestId('word-header')).toBeTruthy();
-    expect(screen.getByText(mockWord)).toBeTruthy();
-
-    // Meaning Section
-    expect(screen.getByText('Meaning:')).toBeTruthy();
-    expect(screen.getByText(mockWord.meaning)).toBeTruthy();
-
-    // Examples Section
-    expect(screen.getByText('Examples:')).toBeTruthy();
-    expect(screen.getAllByTestId('example-card')).toHaveLength(mockExamples.length);
-
-    // Verify that each example card is rendered with correct data (based on mock component)
-    mockExamples.forEach(example => {
-      expect(screen.getByText(example.sentence)).toBeTruthy();
-      if (example.highlightWord) {
-        // The mock component renders highlightWord as a separate Text element
-        expect(screen.getAllByText(example.highlightWord)).toHaveLength(2); // Sentence + highlight
-      }
+        // Default mock behavior for translation repository
+        mockTranslationRepository.mockResolvedValue(null); // Assume no translations by default
     });
-  });
 
-  it('renders "No examples available" message when examples array is empty', async () => {
-    mockGetWordWithExamples.mockResolvedValue({ word: mockWord, examples: [] });
+    it('renders loading indicator while fetching data', async () => {
+        // Keep fetch pending to see loading state
+        mockWordRepository.mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 100)); // Simulate delay
+            return mockWord;
+        });
 
-    render(<WordDetailScreen />);
-    await new Promise(resolve => setTimeout(resolve, 0));
+        const { getByTestId, queryByText } = render(<WordDetailScreen wordId={testWordId} />);
 
-    expect(screen.getByText('No examples available for this word.')).toBeTruthy();
-    expect(screen.queryByTestId('example-card')).toBeNull(); // No example cards should be rendered
-  });
+        // Loading indicator should be visible
+        expect(getByTestId('ActivityIndicator')).toBeTruthy();
+        // Word details should not be visible yet
+        expect(queryByText('Hello')).toBeNull();
+    });
 
-  it('applies font scaling correctly to various text elements', async () => {
-    const customFontScale = 1.5;
-    (PixelRatio.getFontScale as jest.Mock).mockReturnValue(customFontScale);
-    mockGetWordWithExamples.mockResolvedValue({ word: mockWord, examples: mockExamples });
+    it('renders error message if word is not found', async () => {
+        mockWordRepository.mockResolvedValue(null); // Simulate word not found
 
-    render(<WordDetailScreen />);
-    await new Promise(resolve => setTimeout(resolve, 0));
+        const { findByText } = render(<WordDetailScreen wordId={testWordId} />);
 
-    const expectedFontSize = baseFontSize / customFontScale;
-    const expectedMeaningFontSize = (baseFontSize * 0.8) / customFontScale; // Meaning text uses baseFontSize * 0.8 scale factor in component
-    const expectedExampleCardFontSize = 18 / customFontScale; // Base font size for ExampleCard is 18
+        const errorText = await findByText('Word not found.');
+        expect(errorText).toBeTruthy();
+    });
 
-    // Check font size of the word header (base 36)
-    // WordHeader component's base is 36, so it should be 36 / 1.5 = 24
-    expect(screen.getByTestId('word-header').props.style).toEqual(expect.arrayContaining([{ fontSize: 36 / customFontScale }]));
+    it('renders error message if fetching word details fails', async () => {
+        const errorMessage = 'Database error';
+        mockWordRepository.mockRejectedValue(new Error(errorMessage));
 
-    // Check font size of Meaning label and text
-    expect(screen.getByText('Meaning:').props.style).toEqual(expect.arrayContaining([{ fontSize: (20) / customFontScale }])); // Meaning label base 20
-    expect(screen.getByText(mockWord.meaning).props.style).toEqual(expect.arrayContaining([{ fontSize: expectedMeaningFontSize }])); // Meaning text base 16
+        const { findByText } = render(<WordDetailScreen wordId={testWordId} />);
 
-    // Check font size of Examples label
-    expect(screen.getByText('Examples:').props.style).toEqual(expect.arrayContaining([{ fontSize: (22) / customFontScale }])); // Examples label base 22
+        const errorText = await findByText('Failed to load word details and translations.');
+        expect(errorText).toBeTruthy();
+    });
 
-    // Check font size of example cards (base 18)
-    expect(screen.getByText(mockExamples[0].sentence).props.style).toEqual(expect.arrayContaining([{ fontSize: expectedExampleCardFontSize }]));
-    expect(screen.getByText(mockHighlightWord).props.style).toEqual(expect.arrayContaining([{ fontSize: expectedExampleCardFontSize }])); // Highlighted word has same base font size
-  });
+    it('renders error message if fetching translations fails', async () => {
+        mockWordRepository.mockResolvedValue(mockWord);
+        mockTranslationRepository.mockRejectedValue(new Error('Translation DB error'));
 
-  it('calls Stack.Screen with the correct title', async () => {
-    mockGetWordWithExamples.mockResolvedValue({ word: mockWord, examples: mockExamples });
+        const { findByText } = render(<WordDetailScreen wordId={testWordId} />);
 
-    render(<WordDetailScreen />);
-    await new Promise(resolve => setTimeout(resolve, 0));
+        const errorText = await findByText('Failed to load word details and translations.');
+        expect(errorText).toBeTruthy();
+    });
 
-    // Check if Stack.Screen was called with the correct options
-    expect(Stack.Screen).toHaveBeenCalledWith(
-      expect.objectContaining({
-        options: expect.objectContaining({
-          title: mockWord.word,
-        }),
-      }),
-      expect.anything() // The second argument is the component instance, which we don't need to check here
-    );
-  });
+    it('displays English word and meaning when no translations are available', async () => {
+        const { findByText } = render(<WordDetailScreen wordId={testWordId} />);
 
-  it('calls wordRepository.close when component unmounts (if cleanup is implemented)', async () => {
-    // Note: Cleanup in useEffect is commented out in the component, so this test might fail if not added back.
-    // For now, we assume cleanup is NOT active, so close() should NOT be called here.
-    // If cleanup were active, uncomment the expect line.
-    mockGetWordWithExamples.mockResolvedValue({ word: mockWord, examples: mockExamples });
+        const englishWord = await findByText('Hello');
+        const englishMeaning = await findByText('A greeting used when meeting someone or when starting a letter or telephone call.');
 
-    const { unmount } = render(<WordDetailScreen />);
-    await new Promise(resolve => setTimeout(resolve, 0)); // Ensure data is loaded
+        expect(englishWord).toBeTruthy();
+        expect(englishMeaning).toBeTruthy();
+    });
 
-    unmount(); // Simulate component unmount
+    it('displays Kannada translation when Kannada tab is selected', async () => {
+        const mockKannadaTranslation = 'ನಮಸ್ಕಾರ';
+        mockTranslationRepository.mockImplementation((wordId, langCode) => {
+            if (langCode === 'kn') return Promise.resolve({ id: 1, word_id: wordId, language_code: 'kn', translation_text: mockKannadaTranslation });
+            if (langCode === 'hi') return Promise.resolve(null); // No Hindi translation
+            return Promise.resolve(null);
+        });
 
-    // expect(mockClose).toHaveBeenCalledTimes(1); // This would be the assertion if cleanup was active
-    expect(mockClose).not.toHaveBeenCalled(); // Assuming cleanup is NOT active
-  });
+        const { findByText, getByText } = render(<WordDetailScreen wordId={testWordId} />);
+
+        // Wait for initial load (English)
+        await findByText('Hello');
+
+        // Find and press the Kannada tab
+        const kannadaTab = getByText('ಕನ್ನಡ');
+        fireEvent.press(kannadaTab);
+
+        // Wait for the translation to update
+        const kannadaMeaning = await findByText(mockKannadaTranslation);
+        expect(kannadaMeaning).toBeTruthy();
+    });
+
+    it('displays Hindi translation when Hindi tab is selected', async () => {
+        const mockHindiTranslation = 'नमस्ते';
+        mockTranslationRepository.mockImplementation((wordId, langCode) => {
+            if (langCode === 'kn') return Promise.resolve(null); // No Kannada translation
+            if (langCode === 'hi') return Promise.resolve({ id: 1, word_id: wordId, language_code: 'hi', translation_text: mockHindiTranslation });
+            return Promise.resolve(null);
+        });
+
+        const { findByText, getByText } = render(<WordDetailScreen wordId={testWordId} />);
+
+        // Wait for initial load (English)
+        await findByText('Hello');
+
+        // Find and press the Hindi tab
+        const hindiTab = getByText('हिन्दी');
+        fireEvent.press(hindiTab);
+
+        // Wait for the translation to update
+        const hindiMeaning = await findByText(mockHindiTranslation);
+        expect(hindiMeaning).toBeTruthy();
+    });
+
+    it('displays English meaning if translation is not found for selected language', async () => {
+        // Kannada translation exists, but Hindi does not. Test switching to Hindi.
+        const mockKannadaTranslation = 'ನಮಸ್ಕಾರ';
+        mockTranslationRepository.mockImplementation((wordId, langCode) => {
+            if (langCode === 'kn') return Promise.resolve({ id: 1, word_id: wordId, language_code: 'kn', translation_text: mockKannadaTranslation });
+            if (langCode === 'hi') return Promise.resolve(null); // No Hindi translation
+            return Promise.resolve(null);
+        });
+
+        const { findByText, getByText } = render(<WordDetailScreen wordId={testWordId} />);
+
+        // Wait for initial load (English)
+        await findByText('Hello');
+
+        // Switch to Hindi tab
+        const hindiTab = getByText('हिन्दी');
+        fireEvent.press(hindiTab);
+
+        // Should fall back to English meaning
+        const englishMeaning = await findByText('A greeting used when meeting someone or when starting a letter or telephone call.');
+        expect(englishMeaning).toBeTruthy();
+    });
+
+    it('falls back to "No translation available" if both translations are missing', async () => {
+        // Ensure both translations are null
+        mockTranslationRepository.mockResolvedValue(null);
+
+        const { findByText, getByText } = render(<WordDetailScreen wordId={testWordId} />);
+
+        // Wait for initial load (English)
+        await findByText('Hello');
+
+        // Switch to Kannada tab
+        const kannadaTab = getByText('ಕನ್ನಡ');
+        fireEvent.press(kannadaTab);
+        await findByText('No translation available'); // Should show fallback
+
+        // Switch to Hindi tab
+        const hindiTab = getByText('हिन्दी');
+        fireEvent.press(hindiTab);
+        await findByText('No translation available'); // Should still show fallback
+    });
+
+    it('loads fonts and displays them correctly', async () => {
+        // Assume fonts are loaded and Kannada/Hindi translations are available
+        const mockKannadaTranslation = 'ನಮಸ್ಕಾರ';
+        mockTranslationRepository.mockImplementation((wordId, langCode) => {
+            if (langCode === 'kn') return Promise.resolve({ id: 1, word_id: wordId, language_code: 'kn', translation_text: mockKannadaTranslation });
+            return Promise.resolve(null);
+        });
+
+        const { findByText, getByText } = render(<WordDetailScreen wordId={testWordId} />);
+
+        // Wait for font loading and data fetch to complete
+        await waitFor(() => expect(mockFontLoader).toHaveBeenCalled());
+        await findByText('Hello');
+
+        const kannadaTab = getByText('ಕನ್ನಡ');
+        fireEvent.press(kannadaTab);
+
+        const kannadaMeaning = await findByText(mockKannadaTranslation);
+        expect(kannadaMeaning).toBeTruthy();
+
+        // Note: We cannot directly assert font family applied without deeper mocking or inspecting styles,
+        // but the text should be rendered correctly and the correct translation should appear.
+    });
 });
