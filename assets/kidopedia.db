@@ -1,0 +1,12 @@
+This is a placeholder for the kidopedia.db file.
+In a real application, this file would contain a pre-built SQLite database
+with over 10,000 kid-friendly English words and their meanings,
+indexed for full-text search using FTS5.
+
+The database schema should include at least:
+- A 'words' table with 'id', 'word', 'meaning' columns.
+- An FTS5 virtual table (e.g., 'words_fts') to enable efficient full-text searching on 'word' and 'meaning'.
+- Triggers to keep the 'words' table and the FTS table synchronized.
+
+The seeding process would typically involve a script that generates or loads this data
+into a SQLite database file, which is then placed in the 'assets' directory.
