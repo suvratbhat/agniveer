@@ -24,6 +24,12 @@ export const mockDb: {
 
 // ─── Module surface ───────────────────────────────────────────────────────────
 
+// Mocking openDatabaseAsync as it might be used by other parts of the app/tests
 export const openDatabaseAsync = jest
+  .fn()
+  .mockResolvedValue(mockDb as unknown as SQLiteDatabase);
+
+// Mocking openDatabase to match the usage in src/db/database.ts
+export const openDatabase = jest
   .fn()
   .mockResolvedValue(mockDb as unknown as SQLiteDatabase);

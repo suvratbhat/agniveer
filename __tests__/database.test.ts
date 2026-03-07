@@ -1,7 +1,7 @@
 // __tests__/database.test.ts
 
 import * as SQLite from 'expo-sqlite';
-import { initializeDatabase, closeDatabase, getDatabase } from '../src/db/database';
+import { getDatabase, closeDatabase } from '../src/db/database';
 import schemaSql from '../src/db/schema.sql'; // Import schema for testing
 
 // Mocking necessary modules
@@ -33,10 +33,14 @@ describe('Database Initialization and Management', () => {
   let mockOpenDatabase: jest.SpyInstance;
   let mockExecAsync: jest.Mock;
   let mockTransactionAsync: jest.Mock;
+  let mockGetFirstAsync: jest.Mock; // Correctly added to mockDbInstance
 
-  beforeEach(() => {
+  beforeEach(async () => { // Make beforeEach async to await closeDatabase
     // Reset mocks and clear history before each test
     jest.clearAllMocks();
+
+    // Ensure any previous db instance is closed to reset state for each test
+    await closeDatabase(); // Call closeDatabase first to ensure a clean state
 
     // Create a mock SQLite database instance for each test
     mockExecAsync = jest.fn();
@@ -49,14 +53,18 @@ describe('Database Initialization and Management', () => {
       };
       await callback(tx);
     });
+    mockGetFirstAsync = jest.fn(); // Initialize mockGetFirstAsync
 
     mockDbInstance = {
       execAsync: mockExecAsync,
       transactionAsync: mockTransactionAsync,
+      getFirstAsync: mockGetFirstAsync, // Correctly added to mockDbInstance
       close: jest.fn(), // Mock close method if it existed and was used
     } as any; // Use 'any' to satisfy SQLite.WebSQLDatabase type for mock
 
     // Mock SQLite.openDatabase to return our mockDbInstance
+    // This spy is set up based on the actual import in database.ts
+    // Ensure that 'expo-sqlite' module is correctly mocked for this spy to work
     mockOpenDatabase = jest.spyOn(SQLite, 'openDatabase').mockResolvedValue(mockDbInstance);
 
     // Default mock for getInfoAsync: simulate the database file NOT existing
@@ -66,18 +74,15 @@ describe('Database Initialization and Management', () => {
   afterEach(() => {
     // Restore original implementations after each test
     jest.restoreAllMocks();
-    // Ensure the global db reference is reset (though closeDatabase handles this)
-    // We can't directly access the internal `db` variable from `database.ts` here,
-    // but `getDatabase()` and subsequent calls will re-initialize if needed.
   });
 
-  it('should initialize the database and create schema if it does not exist', async () => {
+  it('should open the database and create schema if it does not exist', async () => {
     // Arrange: fileInfo.exists is false (default in beforeEach)
-    // Mock execAsync to simulate FTS table not existing, triggering schema creation
+    // Mock execAsync to simulate FTS table not existing, triggering schema creation within getDatabase
     mockExecAsync.mockResolvedValue([]); // Simulate an empty result, meaning FTS table is missing
 
-    // Act: Initialize the database
-    await initializeDatabase();
+    // Act: Call getDatabase, which internally handles initialization and schema creation
+    await getDatabase();
 
     // Assertions
     expect(mockOpenDatabase).toHaveBeenCalledWith('kidopedia.db'); // Should attempt to open the DB
@@ -92,8 +97,8 @@ describe('Database Initialization and Management', () => {
     mockGetInfoAsync.mockResolvedValue({ exists: true }); // Simulate DB file existing
     mockExecAsync.mockResolvedValue([]); // Simulate FTS table missing
 
-    // Act: Initialize the database
-    await initializeDatabase();
+    // Act: Call getDatabase
+    await getDatabase();
 
     // Assertions
     expect(mockOpenDatabase).toHaveBeenCalledWith('kidopedia.db');
@@ -108,8 +113,8 @@ describe('Database Initialization and Management', () => {
     // Simulate FTS table existing by returning a non-empty result
     mockExecAsync.mockResolvedValue([{ rows: [{ name: 'words_fts' }] }]);
 
-    // Act: Initialize the database
-    await initializeDatabase();
+    // Act: Call getDatabase
+    await getDatabase();
 
     // Assertions
     expect(mockOpenDatabase).toHaveBeenCalledWith('kidopedia.db');
@@ -122,8 +127,8 @@ describe('Database Initialization and Management', () => {
     // Arrange: Mock Platform.OS to 'web'
     jest.spyOn(require('react-native'), 'Platform', 'get').mockReturnValue({ OS: 'web' });
 
-    // Act & Assert: Expect an error to be thrown
-    await expect(initializeDatabase()).rejects.toThrow('SQLite is not supported on the web platform.');
+    // Act & Assert: Expect an error to be thrown when calling getDatabase
+    await expect(getDatabase()).rejects.toThrow('SQLite is not supported on the web platform.');
     expect(mockOpenDatabase).not.toHaveBeenCalled(); // DB should not be opened
     expect(mockGetInfoAsync).not.toHaveBeenCalled(); // File system checks should not happen
   });
@@ -131,35 +136,36 @@ describe('Database Initialization and Management', () => {
   it('should return the same database instance if already initialized', async () => {
     // Arrange: Initialize the database once
     mockExecAsync.mockResolvedValue([]); // Ensure schema creation path
-    await initializeDatabase();
+    await getDatabase(); // First call to initialize
 
     // Act: Get the database instance multiple times
     const firstDb = await getDatabase();
-    await initializeDatabase(); // Call initialize again
+    await getDatabase(); // Call getDatabase again
     const secondDb = await getDatabase();
 
     // Assertions
-    expect(mockOpenDatabase).toHaveBeenCalledTimes(1); // Should only be called once
+    expect(mockOpenDatabase).toHaveBeenCalledTimes(1); // Should only be called once by the first getDatabase
     expect(firstDb).toBe(secondDb); // Should return the same instance
   });
 
   it('closeDatabase should nullify the database reference', async () => {
     // Arrange: Initialize the database
     mockExecAsync.mockResolvedValue([]);
-    await initializeDatabase();
     await getDatabase(); // Ensure db is set internally
+    const initialDbInstance = await getDatabase(); // Get the instance
 
     // Act: Close the database
     await closeDatabase();
 
     // Assert: Calling getDatabase again should re-initialize it
     // This implies the internal `db` reference was cleared by closeDatabase.
-    // We can't directly inspect the `db` variable in the module, but this behavior test is good.
     // We expect openDatabase to be called again.
-    expect(mockOpenDatabase).toHaveBeenCalledTimes(1); // Initial call
-    // Call getDatabase again to trigger re-initialization
-    await getDatabase();
+    expect(mockOpenDatabase).toHaveBeenCalledTimes(1); // Initial call before close
+    
+    // Call getDatabase again to trigger re-initialization after close
+    const dbAfterClose = await getDatabase();
     expect(mockOpenDatabase).toHaveBeenCalledTimes(2); // Should be called again after close
+    expect(dbAfterClose).not.toBe(initialDbInstance); // Should be a new instance
   });
 
   // Test case for when the database file exists, but the schema needs to be applied from scratch (e.g., first run after schema update)
@@ -168,8 +174,8 @@ describe('Database Initialization and Management', () => {
     mockGetInfoAsync.mockResolvedValue({ exists: true }); // DB file exists
     mockExecAsync.mockResolvedValue([]); // Simulate FTS table missing
 
-    // Act: Initialize the database
-    await initializeDatabase();
+    // Act: Call getDatabase
+    await getDatabase();
 
     // Assertions
     expect(mockOpenDatabase).toHaveBeenCalledWith('kidopedia.db');
@@ -184,8 +190,8 @@ describe('Database Initialization and Management', () => {
     const dbError = new Error('Failed to open database');
     mockOpenDatabase.mockRejectedValue(dbError);
 
-    // Act & Assert: Expect initialization to fail
-    await expect(initializeDatabase()).rejects.toThrow('Failed to open database');
+    // Act & Assert: Expect getDatabase to fail
+    await expect(getDatabase()).rejects.toThrow('Failed to open database');
     expect(mockGetInfoAsync).not.toHaveBeenCalled(); // If openDatabase fails, other steps might not be reached
   });
 });

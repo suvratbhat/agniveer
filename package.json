@@ -1,51 +1,25 @@
 {
   "name": "kidopedia",
   "version": "1.0.0",
-  "main": "expo-router/entry",
   "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web",
-    "test": "jest --watchAll=false",
-    "test:watch": "jest --watchAll",
-    "seed-db": "npx ts-node scripts/seedDatabase.ts",
-    "lint": "eslint src --ext .ts,.tsx"
+    "test": "jest --watchAll=false"
   },
   "dependencies": {
     "expo": "~52.0.0",
-    "expo-sqlite": "~15.1.2",
-    "expo-router": "~4.0.0",
     "expo-asset": "~10.0.10",
+    "expo-av": "^16.0.8",
     "expo-file-system": "~18.0.6",
-    "react": "18.3.2",
+    "expo-router": "~4.0.0",
+    "expo-speech": "^55.0.8",
+    "expo-sqlite": "~15.1.2",
+    "react": "18.3.1",
     "react-native": "0.76.5"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
-    "@types/react": "~18.3.12",
-    "@types/jest": "^29.5.12",
+    "babel-jest": "^29.7.0",
     "jest": "^29.7.0",
-    "jest-expo": "~52.0.0",
     "ts-jest": "^29.2.4",
-    "typescript": "^5.3.3",
-    "better-sqlite3": "^11.5.0",
-    "@types/better-sqlite3": "^7.6.11",
-    "ts-node": "^10.9.2",
-    "@babel/preset-typescript": "^7.25.7"
-  },
-  "jest": {
-    "preset": "jest-expo",
-    "testEnvironment": "node",
-    "transform": {
-      "^.+\\.[jt]sx?$": ["babel-jest", {"configFile": "./babel.config.js"}]
-    },
-    "moduleNameMapper": {
-      "^expo-sqlite$": "<rootDir>/__mocks__/expo-sqlite.ts",
-      "^expo-asset$": "<rootDir>/__mocks__/expo-asset.ts",
-      "^expo-file-system$": "<rootDir>/__mocks__/expo-file-system.ts"
-    },
-    "testPathPattern": "(__tests__|spec).*\\.(ts|tsx)$",
-    "setupFilesAfterFramework": []
+    "typescript": "^5.3.3"
   }
 }

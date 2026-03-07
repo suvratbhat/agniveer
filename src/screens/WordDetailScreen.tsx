@@ -8,6 +8,7 @@ import LanguageTab, { LanguageOption } from '../components/LanguageTab';
 import PronunciationButton from '../components/PronunciationButton'; // Import the existing component
 import MicButton from '../components/MicButton'; // Import the new component
 import FeedbackOverlay from '../components/FeedbackOverlay'; // Import the new component
+import WordHeader from '../components/WordHeader'; // <-- ADD THIS IMPORT
 
 // Get screen width for responsive styling
 const { width } = Dimensions.get('window');
@@ -198,8 +199,21 @@ const WordDetailScreen: React.FC<WordDetailScreenProps> = ({ wordId }) => {
     return (
         <View style={{ flex: 1 }}> {/* Root View for overlay */}
             <ScrollView style={styles.container}>
+                {/* --- New Component Integration --- */}
+                {word && <WordHeader word={word} />}
+                {/*
+                 * Consider the following:
+                 * 1. WordHeader displays the english_word. The Text component below with styles.englishWord might be redundant.
+                 *    If WordHeader fully replaces its functionality, consider removing the Text component.
+                 * 2. WordHeader also conditionally renders word.english_meaning. If this is redundant with the meaning/translation display
+                 *    in the content section (using TranslationDisplay), you might need to adjust WordHeader or the data fetching strategy
+                 *    to avoid duplicate information.
+                 */}
+
                 <View style={styles.header}>
+                    {/* Potentially redundant if WordHeader displays the english_word */}
                     <Text style={styles.englishWord}>{word.english_word}</Text>
+
                     <View style={styles.actionButtonsContainer}> {/* Container for action buttons */}
                         {word.audio_path && (
                             <View style={styles.buttonMargin}> {/* Margin for PronunciationButton */}
