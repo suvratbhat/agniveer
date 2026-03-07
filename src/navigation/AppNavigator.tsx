@@ -8,6 +8,9 @@ import { Ionicons } from '@expo/vector-icons'; // Assuming usage of expo vector 
 import HomeScreen from '../screens/HomeScreen';
 import LearnScreen from '../screens/LearnScreen';
 import FavoritesScreen from '../screens/FavoritesScreen';
+// Import the new screen
+import PracticeScreen from '../screens/PracticeScreen'; // Assuming path
+
 import theme from '../theme/theme';
 
 // Define the types for your navigation parameters
@@ -15,6 +18,8 @@ export type RootStackParamList = {
   Home: undefined;
   Learn: undefined;
   Favorites: undefined;
+  // Add the new screen route
+  Practice: undefined;
 };
 
 const Tab = createBottomTabNavigator<RootStackParamList>();
@@ -41,6 +46,8 @@ const AppNavigator: React.FC = () => {
               iconName = focused ? 'book' : 'book-outline';
             } else if (route.name === 'Favorites') {
               iconName = focused ? 'heart' : 'heart-outline';
+            } else if (route.name === 'Practice') { // New tab
+              iconName = focused ? 'mic' : 'mic-outline';
             } else {
               iconName = 'help-circle-outline'; // Fallback
             }
@@ -66,7 +73,7 @@ const AppNavigator: React.FC = () => {
         <Tab.Screen
           name="Home"
           component={HomeScreen}
-          options={{ title: 'Home' }} // Changed from 'Search' to 'Home' for clarity as it's the main landing page
+          options={{ title: 'Home' }}
         />
         <Tab.Screen
           name="Learn"
@@ -78,9 +85,16 @@ const AppNavigator: React.FC = () => {
           component={FavoritesScreen}
           options={{ title: 'Favorites' }}
         />
+        {/* Add the new Practice screen */}
+        <Tab.Screen
+          name="Practice"
+          component={PracticeScreen}
+          options={{ title: 'Practice' }}
+        />
       </Tab.Navigator>
     </NavigationContainer>
   );
 };
 
 export default AppNavigator;
+

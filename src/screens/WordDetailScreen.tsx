@@ -5,7 +5,9 @@ import * as Font from 'expo-font';
 import { getWordById, Word } from '../db/wordRepository';
 import { getTranslationForWord } from '../db/translationRepository';
 import LanguageTab, { LanguageOption } from '../components/LanguageTab';
-import PronunciationButton from '../components/PronunciationButton'; // Import the new component
+import PronunciationButton from '../components/PronunciationButton'; // Import the existing component
+import MicButton from '../components/MicButton'; // Import the new component
+import FeedbackOverlay from '../components/FeedbackOverlay'; // Import the new component
 
 // Get screen width for responsive styling
 const { width } = Dimensions.get('window');
@@ -69,6 +71,15 @@ const WordDetailScreen: React.FC<WordDetailScreenProps> = ({ wordId }) => {
     const [fontsLoaded, setFontsLoaded] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
+    // State variables for pronunciation practice
+    const [isRecording, setIsRecording] = useState(false);
+    const [userTranscript, setUserTranscript] = useState('');
+    const [feedbackVisible, setFeedbackVisible] = useState(false);
+    const [feedbackResult, setFeedbackResult] = useState<{ isCorrect: boolean; transcript: string } | null>(null);
+    const [currentWordForPractice, setCurrentWordForPractice] = useState<string | null>(null);
+    // Placeholder for animation, can be replaced with actual success/failure animations
+    const animationSource = require('../assets/animations/success.json');
+
     const languageOptions: LanguageOption[] = [
         { code: 'en', label: 'EN' },
         { code: 'kn', label: 'ಕನ್ನಡ' },
@@ -89,6 +100,8 @@ const WordDetailScreen: React.FC<WordDetailScreenProps> = ({ wordId }) => {
                 const wordData = await getWordById(wordId);
                 if (wordData) {
                     setWord(wordData);
+                    // Initialize currentWordForPractice for pronunciation practice
+                    setCurrentWordForPractice(wordData.english_word);
 
                     // Fetch translations in parallel
                     const [knTrans, hiTrans] = await Promise.all([
@@ -115,6 +128,44 @@ const WordDetailScreen: React.FC<WordDetailScreenProps> = ({ wordId }) => {
 
     const handleLanguageSelect = (langCode: string) => {
         setCurrentLanguage(langCode);
+    };
+
+    // Handler for the microphone button press
+    const handleMicPress = () => {
+        if (!currentWordForPractice) return; // Do nothing if no word is set for practice
+
+        if (isRecording) {
+            // Simulate stopping recording and processing feedback
+            setIsRecording(false);
+            // In a real application, this is where speech recognition and comparison would happen.
+            // For simulation purposes:
+            const simulatedTranscript = "This is a simulated spoken phrase.";
+            const isCorrect = Math.random() > 0.5; // Randomly determine if correct for simulation
+            setFeedbackResult({ isCorrect, transcript: simulatedTranscript });
+            setUserTranscript(simulatedTranscript);
+            setFeedbackVisible(true);
+        } else {
+            // Simulate starting recording
+            setIsRecording(true);
+            setUserTranscript(''); // Clear previous transcript
+            setFeedbackResult(null); // Clear previous feedback result
+            setFeedbackVisible(false); // Hide feedback if it was open
+            // In a real app, this would initiate microphone access and speech recognition.
+        }
+    };
+
+    // Handler to retry pronunciation practice
+    const handleRetryFeedback = () => {
+        setFeedbackVisible(false);
+        setUserTranscript('');
+        setFeedbackResult(null);
+        setIsRecording(false); // Ensure recording is stopped
+    };
+
+    // Handler to close the feedback modal
+    const handleCloseFeedback = () => {
+        setFeedbackVisible(false);
+        setIsRecording(false); // Ensure recording is stopped
     };
 
     if (loading || !fontsLoaded) {
@@ -145,32 +196,51 @@ const WordDetailScreen: React.FC<WordDetailScreenProps> = ({ wordId }) => {
     const currentTranslationText = currentLanguage === 'kn' ? kannadaTranslation : (currentLanguage === 'hi' ? hindiTranslation : null);
 
     return (
-        <ScrollView style={styles.container}>
-            <View style={styles.header}>
-                <Text style={styles.englishWord}>{word.english_word}</Text>
-                {/* Place PronunciationButton here, aligned to the right */}
-                {word.audio_path && (
-                    <View style={styles.pronunciationButtonContainer}>
-                        <PronunciationButton audioPath={word.audio_path} size={45} />
+        <View style={{ flex: 1 }}> {/* Root View for overlay */}
+            <ScrollView style={styles.container}>
+                <View style={styles.header}>
+                    <Text style={styles.englishWord}>{word.english_word}</Text>
+                    <View style={styles.actionButtonsContainer}> {/* Container for action buttons */}
+                        {word.audio_path && (
+                            <View style={styles.buttonMargin}> {/* Margin for PronunciationButton */}
+                                <PronunciationButton audioPath={word.audio_path} size={45} />
+                            </View>
+                        )}
+                        {/* Add MicButton next to PronunciationButton */}
+                        <View style={styles.buttonMargin}> {/* Margin for MicButton */}
+                            <MicButton onPress={handleMicPress} isRecording={isRecording} />
+                        </View>
                     </View>
-                )}
-            </View>
+                </View>
 
-            <LanguageTab
-                options={languageOptions}
-                onSelect={handleLanguageSelect}
-                initialLanguageCode={currentLanguage}
-            />
-
-            <View style={styles.content}>
-                <Text style={styles.meaningLabel}>Meaning:</Text>
-                <TranslationDisplay
-                    languageCode={currentLanguage}
-                    translationText={currentLanguage === 'kn' ? kannadaTranslation : (currentLanguage === 'hi' ? hindiTranslation : undefined)}
-                    englishMeaning={word.english_meaning}
+                <LanguageTab
+                    options={languageOptions}
+                    onSelect={handleLanguageSelect}
+                    initialLanguageCode={currentLanguage}
                 />
-            </View>
-        </ScrollView>
+
+                <View style={styles.content}>
+                    <Text style={styles.meaningLabel}>Meaning:</Text>
+                    <TranslationDisplay
+                        languageCode={currentLanguage}
+                        translationText={currentLanguage === 'kn' ? kannadaTranslation : (currentLanguage === 'hi' ? hindiTranslation : undefined)}
+                        englishMeaning={word.english_meaning}
+                    />
+                </View>
+            </ScrollView>
+
+            {/* Conditionally render FeedbackOverlay at the root level */}
+            {feedbackVisible && (
+                <FeedbackOverlay
+                    targetWord={currentWordForPractice}
+                    userTranscript={userTranscript}
+                    isCorrect={feedbackResult?.isCorrect ?? false}
+                    onRetry={handleRetryFeedback}
+                    onClose={handleCloseFeedback}
+                    animationSource={animationSource}
+                />
+            )}
+        </View>
     );
 };
 
@@ -191,9 +261,9 @@ const styles = StyleSheet.create({
         borderBottomColor: '#eee',
         paddingBottom: 15,
         marginBottom: 20,
-        alignItems: 'center', // Center the word itself
         flexDirection: 'row', // Use flex row for alignment
-        justifyContent: 'space-between', // Space out word and button
+        justifyContent: 'space-between', // Space out word and button container
+        alignItems: 'center', // Vertically align items in header
         width: '100%',
     },
     englishWord: {
@@ -202,9 +272,15 @@ const styles = StyleSheet.create({
         textAlign: 'left', // Align word to the left
         color: '#333',
         flex: 1, // Allow word to take available space
+        marginRight: 10, // Add some space between the word and the buttons container
     },
-    pronunciationButtonContainer: {
-        marginLeft: 10, // Add some space between the word and the button
+    actionButtonsContainer: { // New container for all action buttons
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end', // Align buttons to the end of the container
+    },
+    buttonMargin: { // Common margin for buttons to space them out
+        marginLeft: 10,
     },
     content: {
         marginTop: 10,
